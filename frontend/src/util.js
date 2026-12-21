@@ -14,3 +14,6 @@ export const initials = (n = '') => {
 };
 
 export const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+
+/** The server's innings counter grows forever (the demo loops); show 1 or 2 within the round. */
+export const inn = (n) => ((n - 1) % 2) + 1;

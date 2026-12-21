@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { Chip } from './Scoreboard.jsx';
+import { inn } from '../util.js';
 
 export default function Feed({ balls }) {
   const groups = useMemo(() => {
@@ -20,7 +21,7 @@ export default function Feed({ balls }) {
       <h2>Ball by ball</h2>
       {groups.map((g) => (
         <div key={g.key} className="over-group">
-          <h3><span>Over {g.over + 1}</span><span className="muted">Innings {g.innings} · {g.runs} runs</span></h3>
+          <h3><span>Over {g.over + 1}</span><span className="muted">Innings {inn(g.innings)} · {g.runs} runs</span></h3>
           <ol className="feed">
             {g.items.map((b) => (
               <li key={b.seq} className={b.wicket ? 'wicket' : b.runs === 6 ? 'six' : b.runs === 4 ? 'four' : ''}>

@@ -8,7 +8,7 @@ import Chat from './components/Chat.jsx';
 import Ask from './components/Ask.jsx';
 import AuthDialog from './components/AuthDialog.jsx';
 import Toasts from './components/Toasts.jsx';
-import { initials } from './util.js';
+import { initials, inn } from './util.js';
 
 const MATCH_ID = 'demo';
 const TABS = [
@@ -93,8 +93,8 @@ export default function App() {
                 </section>
               )}
               {m.summaries.slice(0, 1).map((s) => (
-                <section key={s.innings} className="card summary" aria-label={`Innings ${s.innings} summary`}>
-                  <h2>✨ Innings {s.innings} summary</h2>
+                <section key={s.innings} className="card summary" aria-label={`Innings ${inn(s.innings)} summary`}>
+                  <h2>✨ Innings {inn(s.innings)} summary</h2>
                   <p>{s.summary}</p>
                   <ul>{s.highlights.map((h, i) => <li key={i}>{h}</li>)}</ul>
                 </section>
@@ -142,8 +142,8 @@ export default function App() {
             <div className="col-main">
               <Scoreboard card={m.card} balls={m.balls} />
               {wide && extras}
-              {wide && <Feed balls={m.balls} />}
             </div>
+            {wide && <div className="col-feed"><Feed balls={m.balls} /></div>}
             <div className="col-side">
               <div className="tabs" role="tablist" aria-label="Match sections" onKeyDown={onKey}>
                 {tabs.map((t) => (

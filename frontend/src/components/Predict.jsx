@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { inn } from '../util.js';
 
 const BUCKETS = [
   { id: '0-5', title: '0–5 runs', hint: 'A quiet over', icon: '🧊' },
@@ -50,7 +51,7 @@ export default function Predict({ matchId, auth, card, balls, board, onSignIn, t
   return (
     <section className="card" aria-label="Predictions">
       <div className="split"><h2>🎯 Predict the next over</h2><span className="score-pill" title="Your total points">{total} pts</span></div>
-      <p className="muted">Innings {next.innings} · Over {next.over + 1}. Picks lock when the over starts.</p>
+      <p className="muted">Innings {inn(next.innings)} · Over {next.over + 1}. Picks lock when the over starts.</p>
       <div className="buckets" role="group" aria-label="Runs bucket">
         {BUCKETS.map((b) => (
           <button key={b.id} className={`bucket ${done?.bucket === b.id ? 'picked' : ''}`} disabled={busy || !!done} aria-pressed={done?.bucket === b.id} onClick={() => submit(b.id)}>
@@ -65,7 +66,7 @@ export default function Predict({ matchId, auth, card, balls, board, onSignIn, t
         <ul className="history">
           {mine.slice(0, 8).map((p) => (
             <li key={p.id}>
-              <span>Inn {p.innings} · Over {p.over + 1}</span><b>{p.bucket}</b>
+              <span>Inn {inn(p.innings)} · Over {p.over + 1}</span><b>{p.bucket}</b>
               <span className={`res ${p.points === 10 ? 'win' : p.points === 3 ? 'near' : p.points === 0 ? 'miss' : ''}`}>
                 {p.points == null ? 'pending' : p.points === 10 ? '+10 exact' : p.points === 3 ? '+3 close' : 'missed'}
               </span>
