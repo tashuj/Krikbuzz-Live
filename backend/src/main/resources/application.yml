@@ -1,0 +1,40 @@
+server:
+  port: ${PORT:8080}
+  forward-headers-strategy: framework
+spring:
+  application.name: krikbuzz-live
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/krikbuzz}
+    username: ${DB_USER:krikbuzz}
+    password: ${DB_PASSWORD:krikbuzz}
+    hikari.maximum-pool-size: ${DB_POOL:10}
+  jpa:
+    open-in-view: false
+    hibernate.ddl-auto: none
+  flyway.enabled: true
+  data.redis.url: ${REDIS_URL:redis://localhost:6379}   # only connected to when REDIS_URL is set (see RedisBus)
+  jackson.default-property-inclusion: non_null
+
+app:
+  jwt-secret: ${JWT_SECRET:dev-only-secret-change-me-dev-only-secret-change-me}
+  jwt-ttl-hours: ${JWT_TTL_HOURS:24}
+  cors-origins: ${CORS_ORIGINS:*}
+  redis-url: ${REDIS_URL:}
+  seed:
+    admin-email: ${ADMIN_EMAIL:admin@krikbuzz.live}
+    admin-password: ${ADMIN_PASSWORD:Admin@123}
+    fan-email: ${FAN_EMAIL:fan@krikbuzz.live}
+    fan-password: ${FAN_PASSWORD:Fan@12345}
+  sim:
+    enabled: ${SIMULATOR_ENABLED:true}
+    interval-ms: ${SIM_INTERVAL_MS:2500}
+    innings-break-ms: ${SIM_INNINGS_BREAK_MS:8000}
+    overs: ${SIM_OVERS:5}
+  llm:
+    api-key: ${LLM_API_KEY:}
+    provider: ${LLM_PROVIDER:gemini}      # gemini | groq | openrouter
+    model: ${LLM_MODEL:}
+    timeout-ms: ${LLM_TIMEOUT_MS:4000}
+  chat:
+    max-per-window: 5
+    window-seconds: 10

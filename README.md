@@ -1,0 +1,124 @@
+# Krikbuzz Live
+
+A real-time cricket match centre: live scoreboard, ball-by-ball feed with AI commentary, over predictions with a
+live leaderboard, moderated fan chat, and "Ask the match". An always-live simulated match (`demo`) loops forever.
+
+**Stack:** Java 21 · Spring Boot 3.5 (Spring Security + stateless JWT, Spring Data JPA, Flyway) · native WebSocket
+(`TextWebSocketHandler`, no STOMP/SockJS) · PostgreSQL · optional Redis Pub/Sub · React + Vite · JUnit 5.
+
+> Design details, data model, concurrency notes and the "what breaks at 100,000 fans" answer: [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Run it locally
+
+Prerequisites: Java 21, Maven 3.9+, Node 22+, PostgreSQL 14+ (or Docker).
+
+```bash
+# 1. database (either)
+scripts/dev-db.sh start                    # no Docker needed: throwaway Postgres on :5432 (or: docker compose up -d db)
+# or: createdb krikbuzz  (and set DATABASE_URL / DB_USER / DB_PASSWORD)
+
+# 2. backend (Flyway creates the schema, seeds users + the demo match, simulator starts)
+cd backend && mvn spring-boot:run            # http://localhost:8080
+
+# 3. frontend dev server with API/WebSocket proxy
+cd frontend && npm install && npm run dev    # http://localhost:5173
+```
+
+One-container build (UI baked into the jar, deployable to Render/Railway): `docker build -t krikbuzz . && docker run -p 8080:8080 -e DATABASE_URL=jdbc:postgresql://host:5432/krikbuzz -e DB_USER=... -e DB_PASSWORD=... krikbuzz`.
+On Render/Railway a `postgres://user:pass@host/db` `DATABASE_URL` is converted automatically. CORS allows any origin by default
+(`CORS_ORIGINS`), so incognito windows and other hosts work.
+
+### `.env.example`
+Copy to `.env` (git-ignored). Everything has a local default; the ones that matter:
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL`, `DB_USER`, `DB_PASSWORD` | PostgreSQL connection |
+| `JWT_SECRET` | HS256 signing key, **set 32+ random chars in prod** |
+| `ADMIN_EMAIL/PASSWORD`, `FAN_EMAIL/PASSWORD` | seeded accounts (below) |
+| `LLM_API_KEY`, `LLM_PROVIDER`, `LLM_MODEL` | one key for `gemini` / `groq` / `openrouter`. **Empty = deterministic local fallbacks** |
+| `REDIS_URL` | set to enable Redis Pub/Sub fan-out (G1); empty = in-memory |
+| `SIMULATOR_ENABLED`, `SIM_INTERVAL_MS`, `SIM_OVERS` | demo match speed (default one ball / 2.5 s, 5-over innings) |
+| `CORS_ORIGINS` | `*` by default |
+
+### Seeded test logins
+| Role | Email | Password |
+| --- | --- | --- |
+| admin | `admin@krikbuzz.live` | `Admin@123` |
+| fan | `fan@krikbuzz.live` | `Fan@12345` |
+
+Public signup always creates a `fan`. Roles live in the signed JWT and are enforced server-side
+(`POST /api/matches/:id/simulate` returns 401 without a token and 403 for a fan).
+
+## API contract
+
+| Route | Notes |
+| --- | --- |
+| `GET /api/health` | `{"status":"ok"}` |
+| `POST /api/auth/signup`, `/login` | `{token, user:{id,email,name,role}}`; 201 / 200, 409 duplicate email, 401 bad login, 400 invalid |
+| `GET /api/matches`, `/api/matches/:id` | scorecard computed from stored balls (runs, wickets, overs = legal balls, run rate) |
+| `GET /api/matches/:id/balls?since=<seq>` | `{"balls":[...]}` every ball with `seq > since`, ascending |
+| `WS /ws?matchId=<id>&since=<seq>` | replays `seq > since` in order, then live. Frames: `ball`, `commentary`, `chat`, `leaderboard`, `summary` |
+| `POST /api/matches/:id/predictions` | `{innings, over, bucket}`; 201, 409 `over_locked` / `already_predicted`, 400 invalid |
+| `GET /api/matches/:id/leaderboard` | array of `{rank,userId,name,points,predictions,correct}` |
+| `POST /api/matches/:id/chat` | `{text}`; 201, 422 blocked by moderation, 429 over 5 msgs / 10 s (with `Retry-After`) |
+| `POST /api/matches/:id/ask` | `{question}` -> `{answer}` |
+| `POST /api/matches/:id/simulate` | admin only. Body optional: `{"action":"ball"\|"start"\|"pause"}`, default bowls one ball now |
+| extras | `GET /api/matches/:id/chat`, `/summaries`, `/predictions/me` |
+
+Conventions: `over` is 0-based (over `0` is the first over, ball label `0.3`), and the same number is used in ball
+frames and in predictions. A ball frame carries `seq, innings, over, ball, legal, batter, bowler, runs, extras, extraType, totalRuns, wicket, score{runs,wickets,overs,runRate}, commentary`.
+Ask is open to anonymous callers (rate limited 20/min per user or IP) because each call can cost an LLM request.
+
+## Tests
+
+```bash
+cd backend && mvn test            # 21 tests: unit + Spring Boot contract tests (H2 in PostgreSQL mode, simulator off)
+
+# 50 concurrent WebSocket clients, every ball within 1 s, plus reconnect replay (needs Node 22+, app running):
+node scripts/ws-load-test.mjs http://localhost:8080 50 6
+# against a deployed link, forcing balls if the loop is paused:
+ADMIN_EMAIL=admin@krikbuzz.live ADMIN_PASSWORD=Admin@123 node scripts/ws-load-test.mjs https://<your-app> 50 6
+```
+Contract tests cover: auth + roles (401/403), `balls?since`, scorecard = sum of stored balls, prediction lock / duplicate / 10-3-0 scoring
+and leaderboard, chat 422 + 429, Ask grounding and refusals, WebSocket replay ordering + live fan-out, innings summary with 3 highlights.
+Unit tests cover overs/run-rate arithmetic, bucket scoring, the sliding-window limiter, moderation, and the AI number guard (hallucinated LLM output is discarded).
+
+Last local run: `mvn test` 21/21 green; `ws-load-test.mjs` against the built jar on PostgreSQL: 50/50 clients received every ball, worst fan-out spread 3 ms, reconnect replay correct.
+
+## Feature status
+
+| ID | Feature | Status |
+| --- | --- | --- |
+| M1 | Auth + roles (BCrypt, JWT, server-side `fan`/`admin`) | Done, tested |
+| M2 | Sequenced balls, unique `(match_id, seq)`, correct scorecard | Done, tested |
+| M3 | WebSocket fan-out, reconnect replay before live | Done, tested (50-client script) |
+| M4 | Predictions: lock, one per over, 10/3 scoring, leaderboard | Done, tested |
+| M5 | Chat: realtime, 5/10 s limit (429), moderation (422) | Done, tested |
+| M6a | Async per-ball AI commentary, number-guarded, fallback | Done, tested (fake LLM + fallback). Not yet run against a real provider key |
+| M6b | Ask the match, grounded, refuses unknowns | Done, tested (deterministic path). LLM fallback path not yet run against a real key |
+| M7 | Responsive, accessible React UI with loading/empty/error states | Done; browser-checked in headless Chrome (see note below) |
+| G1 | Redis Pub/Sub across instances | Implemented (`RedisBus`, compose `scale` profile); **not yet run against a live Redis** |
+| G2 | Innings summary with 3 highlights | Done, tested |
+| Bonus | Wicket alerts (browser `Notification` while the page is open, not true Web Push), voice Ask (Web Speech API) | Written, untested. No PWA/offline mode |
+
+**Note on the frontend:** `npm install` and `npm run build` succeed (Vite, 40 modules). It was driven in headless Chrome (incognito, 390px mobile then 1280px desktop) against a fresh Postgres: live status, scoreboard updating, feed + commentary, UI signup, prediction, chat over WebSocket, abuse blocked (422), Ask answer and refusal all worked. Not covered: wicket alerts, voice Ask, screen-reader testing. `frontend/.npmrc` pins the public npm registry for this project only.
+
+## AI Usage Log (template, fill in honestly)
+
+| Date | Tool / model | What I asked | What I used | What I changed or rejected, and why |
+| --- | --- | --- | --- | --- |
+| YYYY-MM-DD | e.g. Claude Code | e.g. "scaffold Spring Boot + WS hub" | e.g. hub skeleton, tests | e.g. rewrote replay race handling after reading it |
+|  |  |  |  |  |
+
+## 5-day commit plan
+
+Make real commits as each slice works (small, with tests alongside), not one dump at the end.
+
+| Day | Commits |
+| --- | --- |
+| 1 | `chore: scaffold Spring Boot, Flyway schema, .gitignore, .env.example` · `feat(auth): signup/login, BCrypt, JWT filter, roles, seeding` · `test: auth + role contract tests` |
+| 2 | `feat(engine): ball model, innings state, scoreboard maths` · `feat(sim): ball generator + demo match scheduler` · `feat(api): matches, balls?since, scorecard` · `test: scoreboard unit + balls contract tests` |
+| 3 | `feat(ws): native WebSocket hub with replay-then-live and gap fill` · `feat(predictions): locking, scoring, leaderboard` · `test: WS replay + prediction contract tests` · `test: scripts/ws-load-test.mjs` |
+| 4 | `feat(ai): LLM client with fallback + circuit breaker` · `feat(ai): async commentary, moderation, Ask with number guard, innings summary` · `feat(chat): rate limit + 422/429` · `test: AI guardrail unit tests` |
+| 5 | `feat(web): React UI (scoreboard, feed, predict, chat, ask)` · `feat(web): a11y, reconnect, states` · `feat(redis): Pub/Sub bus (G1)` · `chore: Dockerfile, compose` · `docs: README, ARCHITECTURE` |

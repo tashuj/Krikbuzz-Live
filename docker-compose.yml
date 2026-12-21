@@ -1,0 +1,31 @@
+# docker compose up --build app db                          -> one instance on :8080 (in-memory bus)
+# docker compose --profile scale up --build app1 app2 db redis -> 2 instances (:8081, :8082) + Redis pub/sub (G1);
+#                                                              the simulator runs on app1 only
+services:
+  db:
+    image: postgres:16-alpine
+    environment: { POSTGRES_DB: krikbuzz, POSTGRES_USER: krikbuzz, POSTGRES_PASSWORD: krikbuzz }
+    ports: ["5432:5432"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U krikbuzz"], interval: 5s, retries: 10 }
+  redis:
+    image: redis:7-alpine
+    profiles: ["scale"]
+  app:
+    build: .
+    depends_on: { db: { condition: service_healthy } }
+    env_file: [{ path: .env, required: false }]
+    environment:
+      DATABASE_URL: jdbc:postgresql://db:5432/krikbuzz
+    ports: ["8080:8080"]
+  app1:
+    build: .
+    profiles: ["scale"]
+    depends_on: { db: { condition: service_healthy }, redis: { condition: service_started } }
+    environment: { DATABASE_URL: "jdbc:postgresql://db:5432/krikbuzz", REDIS_URL: "redis://redis:6379", SIMULATOR_ENABLED: "true" }
+    ports: ["8081:8080"]
+  app2:
+    build: .
+    profiles: ["scale"]
+    depends_on: { db: { condition: service_healthy }, redis: { condition: service_started } }
+    environment: { DATABASE_URL: "jdbc:postgresql://db:5432/krikbuzz", REDIS_URL: "redis://redis:6379", SIMULATOR_ENABLED: "false" }
+    ports: ["8082:8080"]

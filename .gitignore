@@ -1,0 +1,23 @@
+# secrets & local config
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+application-local.yml
+.claude/settings.local.json
+
+# build output
+target/
+dist/
+build/
+node_modules/
+*.log
+*.jar
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+.pgdata/
