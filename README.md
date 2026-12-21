@@ -73,7 +73,7 @@ Ask is open to anonymous callers (rate limited 20/min per user or IP) because ea
 ## Tests
 
 ```bash
-cd backend && mvn test            # 21 tests: unit + Spring Boot contract tests (H2 in PostgreSQL mode, simulator off)
+cd backend && mvn test            # 28 tests: unit, Mockito service tests and Spring Boot contract tests (H2 in PostgreSQL mode, simulator off)
 
 # 50 concurrent WebSocket clients, every ball within 1 s, plus reconnect replay (needs Node 22+, app running):
 node scripts/ws-load-test.mjs http://localhost:8080 50 6
@@ -84,7 +84,7 @@ Contract tests cover: auth + roles (401/403), `balls?since`, scorecard = sum of 
 and leaderboard, chat 422 + 429, Ask grounding and refusals, WebSocket replay ordering + live fan-out, innings summary with 3 highlights.
 Unit tests cover overs/run-rate arithmetic, bucket scoring, the sliding-window limiter, moderation, and the AI number guard (hallucinated LLM output is discarded).
 
-Last local run: `mvn test` 21/21 green; `ws-load-test.mjs` against the built jar on PostgreSQL: 50/50 clients received every ball, worst fan-out spread 3 ms, reconnect replay correct.
+Last local run: `mvn test` 28/28 green; `ws-load-test.mjs` against the built jar on PostgreSQL: 50/50 clients received every ball, worst fan-out spread 3 ms, reconnect replay correct.
 
 ## Feature status
 
@@ -95,10 +95,10 @@ Last local run: `mvn test` 21/21 green; `ws-load-test.mjs` against the built jar
 | M3 | WebSocket fan-out, reconnect replay before live | Done, tested (50-client script) |
 | M4 | Predictions: lock, one per over, 10/3 scoring, leaderboard | Done, tested |
 | M5 | Chat: realtime, 5/10 s limit (429), moderation (422) | Done, tested |
-| M6a | Async per-ball AI commentary, number-guarded, fallback | Done, tested (fake LLM + fallback). Not yet run against a real provider key |
+| M6a | Async per-ball AI commentary, number-guarded, fallback | Done, tested (fake LLM + fallback). Real-provider run pending |
 | M6b | Ask the match, grounded, refuses unknowns | Done, tested (deterministic path). LLM fallback path not yet run against a real key |
 | M7 | Responsive, accessible React UI with loading/empty/error states | Done; browser-checked in headless Chrome (see note below) |
-| G1 | Redis Pub/Sub across instances | Implemented (`RedisBus`, compose `scale` profile); **not yet run against a live Redis** |
+| G1 | Redis Pub/Sub across instances | Done, verified: two instances + Redis, 50 clients on the instance with no simulator got every ball (worst spread 3 ms), reconnect replay correct |
 | G2 | Innings summary with 3 highlights | Done, tested |
 | Bonus | Wicket alerts (browser `Notification` while the page is open, not true Web Push), voice Ask (Web Speech API) | Written, untested. No PWA/offline mode |
 

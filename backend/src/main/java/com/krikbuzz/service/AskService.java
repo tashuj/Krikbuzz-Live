@@ -95,9 +95,9 @@ public class AskService {
         if (has(q, "target", "need to win", "required", "chasing", "chase", "to win")) {
             return Optional.of(target(m, all));
         }
-        if (has(q, "sixes", "six ")  || q.endsWith("six")) return Optional.of("There have been " + count(scope, 6) + " sixes in " + where + ".");
-        if (has(q, "fours")) return Optional.of("There have been " + count(scope, 4) + " fours in " + where + ".");
-        if (has(q, "boundar")) return Optional.of("There have been " + count(scope, 4) + " fours and " + count(scope, 6) + " sixes in " + where + ".");
+        if (has(q, "sixes", "six ")  || q.endsWith("six")) return Optional.of("There " + have(count(scope, 6)) + " been " + BallStats.sixes((int) count(scope, 6)) + " in " + where + ".");
+        if (has(q, "fours")) return Optional.of("There " + have(count(scope, 4)) + " been " + BallStats.fours((int) count(scope, 4)) + " in " + where + ".");
+        if (has(q, "boundar")) return Optional.of("There " + have(count(scope, 4) + count(scope, 6)) + " been " + BallStats.fours((int) count(scope, 4)) + " and " + BallStats.sixes((int) count(scope, 6)) + " in " + where + ".");
         if (has(q, "wide")) return Optional.of(scope.stream().filter(b -> "wide".equals(b.extraType)).count() + " wides have been bowled in " + where + ".");
         if (has(q, "no ball", "no-ball", "noball")) return Optional.of(scope.stream().filter(b -> "noball".equals(b.extraType)).count() + " no-balls have been bowled in " + where + ".");
         if (has(q, "extras")) return Optional.of("Extras in " + where + ": " + scope.stream().mapToInt(b -> b.extras).sum() + " runs.");
@@ -176,6 +176,8 @@ public class AskService {
         return t.entrySet().stream().map(e -> fmt.fmt(e.getKey() % 2 == 1 ? m.teamA : m.teamB, e.getValue())).collect(Collectors.joining(" "));
     }
 
+    private static String have(long n) { return n == 1 ? "has" : "have"; }
+
     private static long count(List<BallEntity> l, int runs) { return l.stream().filter(b -> b.runsBat == runs).count(); }
 
     private static boolean has(String q, String... keys) {
@@ -189,7 +191,7 @@ public class AskService {
         sb.append(m.teamA).append(" vs ").append(m.teamB).append(" (").append(m.oversLimit).append(" overs per side)\n");
         sb.append(perInnings(m, all, (team, i) -> team + ": " + i[0] + "/" + i[1] + " in " + Scoreboard.overs(i[2]) + " overs.")).append('\n');
         for (BatterLine b : BallStats.batters(all)) sb.append("Batter ").append(b.name()).append(": ").append(b.runs()).append(" off ").append(b.balls())
-                .append(", ").append(b.fours()).append(" fours, ").append(b.sixes()).append(" sixes\n");
+                .append(", ").append(BallStats.fours(b.fours())).append(", ").append(BallStats.sixes(b.sixes())).append("\n");
         for (BowlerLine b : BallStats.bowlers(all)) sb.append("Bowler ").append(b.name()).append(": ").append(b.wickets()).append("/").append(b.runs())
                 .append(" in ").append(b.overs()).append(" overs\n");
         return sb.toString();
