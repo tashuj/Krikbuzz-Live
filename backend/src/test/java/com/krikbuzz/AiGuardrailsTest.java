@@ -54,6 +54,15 @@ class AiGuardrailsTest {
         assertTrue(NumberGuard.grounded("conceding two runs", "runs off the bat 2, score 26/1"));
     }
 
+    @Test void onlyBoundariesAndWicketsUseTheLlm() {
+        assertTrue(AiService.worthLlm(ball(4)));
+        assertTrue(AiService.worthLlm(ball(6)));
+        assertFalse(AiService.worthLlm(ball(0)));
+        assertFalse(AiService.worthLlm(ball(1)));
+        BallEntity w = ball(0); w.wicket = true;
+        assertTrue(AiService.worthLlm(w));
+    }
+
     @Test void truncatedCommentaryIsRejected() {
         assertFalse(AiService.endsCleanly("Kuldeep Yadav bowls to David Warner, who hits four runs off"));
         assertTrue(AiService.endsCleanly("Warner hits four runs off Kuldeep."));

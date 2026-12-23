@@ -108,7 +108,7 @@ Contract tests cover: auth + roles (401/403), `balls?since`, scorecard = sum of 
 and leaderboard, chat 422 + 429, Ask grounding and refusals, WebSocket replay ordering + live fan-out, innings summary with 3 highlights.
 Unit tests cover overs/run-rate arithmetic, bucket scoring, the sliding-window limiter, moderation, and the AI number guard (hallucinated LLM output is discarded).
 
-Last local run: `mvn test` 31/31 green; `ws-load-test.mjs` against the built jar on PostgreSQL: 50/50 clients received every ball, worst fan-out spread 3 ms, reconnect replay correct.
+Last local run: `mvn test` 35/35 green; `ws-load-test.mjs` against the built jar on PostgreSQL: 50/50 clients received every ball, worst fan-out spread 3 ms, reconnect replay correct.
 
 ## Feature status
 
@@ -119,7 +119,7 @@ Last local run: `mvn test` 31/31 green; `ws-load-test.mjs` against the built jar
 | M3 | WebSocket fan-out, reconnect replay before live | Done, tested (50-client script) |
 | M4 | Predictions: lock, one per over, 10/3 scoring, leaderboard | Done, tested |
 | M5 | Chat: realtime, 5/10 s limit (429), moderation (422) | Done, tested |
-| M6a | Async per-ball AI commentary, number-guarded, fallback | Done, tested (fake LLM + fallback). Real-provider run pending |
+| M6a | Async per-ball AI commentary, number-guarded, fallback | Done. Every ball gets a line; boundaries and wickets are written by Gemini (live-verified), other balls use the deterministic template to stay within free-tier rate limits |
 | M6b | Ask the match, grounded, refuses unknowns | Done, tested (deterministic path). LLM fallback path not yet run against a real key |
 | M7 | Responsive, accessible React UI with loading/empty/error states | Done; browser-checked in headless Chrome (see note below) |
 | G1 | Redis Pub/Sub across instances | Done, verified: two instances + Redis, 50 clients on the instance with no simulator got every ball (worst spread 3 ms), reconnect replay correct |
@@ -148,12 +148,12 @@ browser, two server instances and the live URL.
 | Scale-out (G1) | Redis Pub/Sub across 2 instances | Not trusted by reading the code: ran two instances plus Redis and the 50-client script against them |
 | Predictions | Lock when the over starts, one per fan per over, 10/3/0 scoring | Shared lock against ball appends and a unique index, so a race cannot double-submit or sneak in after the over starts |
 | Chat | 5 messages / 10 s, AI moderation, 422 | Order fixed as rate limit, validation, moderation, store. Moderation fails open when the LLM is down but a local blocklist (with leet-speak normalising) always runs. I asked for a live cooldown countdown instead of a generic "slow down" |
-| AI commentary | One grounded line per ball, never blocking the feed | Runs on its own executor. Output must pass a number guard (digits and numbers spelled as words), a dismissal check (no "stumped" on a dot ball) and a minimum-length check, otherwise a deterministic template is used |
+| AI commentary | One grounded line per ball, never blocking the feed | Runs on its own executor. Only boundaries and wickets call the LLM (rate limits); output must pass a number guard (digits and numbers spelled as words), a dismissal check (no "stumped" on a dot ball) and a minimum-length check, otherwise a deterministic template is used |
 | Ask the match | Answers from stored data only, refuse what data cannot answer | Intent handlers over aggregates answer first; the LLM is only a fallback and is guarded. Explicit refusal for out-of-scope questions |
 | Frontend | Mobile-first, accessible, one-page layout | Rejected layouts that scrolled the page, toasts covering the tabs, wasted side space on wide screens, and a sign-in field that stole focus on every live ball |
 | Bonus | PWA with offline scorecard, real Web Push for wickets | Web Push failed on Chrome until I switched to AES128GCM; fixed and verified end to end (a real wicket produced a real notification). Offline reload shows the saved scorecard |
 | Deploy | Dockerfile, Railway | Debugged the hosted database URL, and an LLM key saved under the wrong name plus a retired Gemini model, using the logs |
-| Tests | JUnit, Mockito, contract tests, load test | 34 backend tests, plus `scripts/ws-load-test.mjs`: 50 clients, 3 ms spread locally and 43 ms worst case on the live URL |
+| Tests | JUnit, Mockito, contract tests, load test | 35 backend tests, plus `scripts/ws-load-test.mjs`: 50 clients, 3 ms spread locally and 43 ms worst case on the live URL |
 
 ### Problems found while verifying AI output
 

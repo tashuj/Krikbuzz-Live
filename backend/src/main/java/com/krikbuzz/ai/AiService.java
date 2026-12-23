@@ -22,7 +22,8 @@ public class AiService {
 
     public String commentary(BallEntity b) {
         String data = ballData(b);
-        if (llm.available()) {
+        // Only the big moments go to the LLM: keeps us inside free-tier rate limits and the feed instant.
+        if (worthLlm(b) && llm.available()) {
             Optional<String> out = llm.complete(
                 "You are a cricket commentator. Write ONE short line (max 22 words) about the delivery described. "
                 + "Use ONLY the facts given. Do not mention any number that is not in the data, in digits or words. "
@@ -37,6 +38,10 @@ public class AiService {
             }
         }
         return fallbackCommentary(b);
+    }
+
+    public static boolean worthLlm(BallEntity b) {
+        return b.wicket || b.runsBat == 4 || b.runsBat == 6;
     }
 
     /** A sentence cut off mid-way (token limit, network) must never reach fans. */
