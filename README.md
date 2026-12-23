@@ -153,7 +153,7 @@ browser, two server instances and the live URL.
 | Frontend | Mobile-first, accessible, one-page layout | Rejected layouts that scrolled the page, toasts covering the tabs, wasted side space on wide screens, and a sign-in field that stole focus on every live ball |
 | Bonus | PWA with offline scorecard, real Web Push for wickets | Web Push failed on Chrome until I switched to AES128GCM; fixed and verified end to end (a real wicket produced a real notification). Offline reload shows the saved scorecard |
 | Deploy | Dockerfile, Railway | Debugged the hosted database URL, and an LLM key saved under the wrong name plus a retired Gemini model, using the logs |
-| Tests | JUnit, Mockito, contract tests, load test | 33 backend tests, plus `scripts/ws-load-test.mjs`: 50 clients, 3 ms spread locally and 43 ms worst case on the live URL |
+| Tests | JUnit, Mockito, contract tests, load test | 34 backend tests, plus `scripts/ws-load-test.mjs`: 50 clients, 3 ms spread locally and 43 ms worst case on the live URL |
 
 ### Problems found while verifying AI output
 

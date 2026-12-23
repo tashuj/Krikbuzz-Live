@@ -54,6 +54,11 @@ class AiGuardrailsTest {
         assertTrue(NumberGuard.grounded("conceding two runs", "runs off the bat 2, score 26/1"));
     }
 
+    @Test void truncatedCommentaryIsRejected() {
+        assertFalse(AiService.endsCleanly("Kuldeep Yadav bowls to David Warner, who hits four runs off"));
+        assertTrue(AiService.endsCleanly("Warner hits four runs off Kuldeep."));
+    }
+
     @Test void commentaryMustMatchWicketFlag() {
         BallEntity dot = ball(0);
         assertFalse(AiService.consistent("Axar Patel gets Head stumped, scoreless.", dot));

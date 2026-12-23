@@ -33,10 +33,15 @@ public class AiService {
                 String line = out.get().replaceAll("\\s+", " ").trim();
                 if (line.length() > 200) line = line.substring(0, 200);
                 // a truncated reply (e.g. just a name) is worse than the template
-                if (line.split(" ").length >= 5 && NumberGuard.grounded(line, data) && consistent(line, b)) return line;
+                if (line.split(" ").length >= 5 && endsCleanly(line) && NumberGuard.grounded(line, data) && consistent(line, b)) return line;
             }
         }
         return fallbackCommentary(b);
+    }
+
+    /** A sentence cut off mid-way (token limit, network) must never reach fans. */
+    public static boolean endsCleanly(String line) {
+        return line != null && line.matches("(?s).*[.!?)\"']\\s*$");
     }
 
     private static final java.util.regex.Pattern DISMISSAL = java.util.regex.Pattern.compile(
