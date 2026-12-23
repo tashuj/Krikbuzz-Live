@@ -130,12 +130,27 @@ Last local run: `mvn test` 31/31 green; `ws-load-test.mjs` against the built jar
 
 **Note on the frontend:** `npm install` and `npm run build` succeed (Vite, 40 modules). It was driven in headless Chrome (incognito, 390px mobile then 1280px desktop) against a fresh Postgres: live status, scoreboard updating, feed + commentary, UI signup, prediction, chat over WebSocket, abuse blocked (422), Ask answer and refusal all worked. Also checked on the production build: service worker, manifest, icons, offline reload, chat cooldown countdown, toast placement. Not covered: voice Ask, screen-reader testing, iOS Safari (push there needs the app added to the Home Screen). `frontend/.npmrc` pins the public npm registry for this project only.
 
-## AI Usage Log (template, fill in honestly)
+## AI Usage Log
 
-| Date | Tool / model | What I asked | What I used | What I changed or rejected, and why |
-| --- | --- | --- | --- | --- |
-| YYYY-MM-DD | e.g. Claude Code | e.g. "scaffold Spring Boot + WS hub" | e.g. hub skeleton, tests | e.g. rewrote replay race handling after reading it |
-|  |  |  |  |  |
+**Tool / model:** Claude Code (Anthropic), model **Claude Sonnet 5.5**, used throughout the build.
+
+**How I used it:** I did not accept the first output. I worked in small, specific prompts, ran everything, read the
+results, and kept asking for corrections and more accurate behaviour. Most of my effort went into prompting precisely
+(exact API contract, exact failure cases) and reviewing what came back.
+
+| Area | What I asked for | What I kept / changed and why |
+| --- | --- | --- |
+| Backend | Spring Boot + JWT + Flyway, ball engine, WebSocket hub with replay | Required per-ball transactions, post-commit publishing and DB-backed replay so a reconnect never misses a ball |
+| Realtime | Redis Pub/Sub fan-out (G1) | Verified with two instances and the 50-client script, not just trusting the code |
+| AI guardrails | Grounded commentary, Ask with no invented numbers, moderation | Added a number guard, deterministic fallbacks and a circuit breaker; later made timeouts trip for 5 s instead of 30 s and rejected truncated replies |
+| Frontend | Mobile-first React UI, one-page layout, toasts, chat cooldown | Rejected several layouts (toasts covering tabs, wasted side space, focus jumping in the sign-in form) and had them fixed |
+| Bonus | PWA with offline scorecard, real Web Push for wickets | Found that push needs AES128GCM encryption for Chrome (FCM) and fixed it, then tested end to end |
+| Deploy | Dockerfile, Railway config | Debugged the database URL and the LLM variable names and model with the logs |
+| Tests | JUnit, Mockito, contract tests, Node load test | Required tests for locking, rate limit, moderation order and replay |
+
+**Where I stayed sceptical:** model names and defaults (a retired Gemini model silently fell back to templates), and
+LLM wording, which can colour a ball with details the data does not contain. The number guard blocks invented
+numbers; it does not catch every wording problem.
 
 ## 5-day commit plan
 
