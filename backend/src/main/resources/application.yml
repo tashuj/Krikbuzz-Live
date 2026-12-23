@@ -35,6 +35,10 @@ app:
     provider: ${LLM_PROVIDER:gemini}      # gemini | groq | openrouter
     model: ${LLM_MODEL:}
     timeout-ms: ${LLM_TIMEOUT_MS:4000}
+  push:
+    public-key: ${VAPID_PUBLIC_KEY:}     # optional: generated once and stored in the DB when empty
+    private-key: ${VAPID_PRIVATE_KEY:}
+    subject: ${VAPID_SUBJECT:mailto:admin@krikbuzz.live}
   chat:
     max-per-window: 5
     window-seconds: 10

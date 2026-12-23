@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { Chip } from './Scoreboard.jsx';
 import { inn } from '../util.js';
 
-export default function Feed({ balls }) {
+export default function Feed({ balls, fill = false }) {
   const groups = useMemo(() => {
     const g = [];
     for (const b of [...balls].reverse()) {
@@ -17,8 +17,9 @@ export default function Feed({ balls }) {
 
   if (balls.length === 0) return <section className="card"><h2>Ball by ball</h2><div className="empty"><span aria-hidden="true">🏏</span><p>No balls yet. The first delivery will show up here.</p></div></section>;
   return (
-    <section className="card" aria-label="Ball by ball feed">
-      <h2>Ball by ball</h2>
+    <section className={`card feed-card ${fill ? 'fill' : ''}`} aria-label="Ball by ball feed">
+      <h2>Ball by ball <span className="live-dot" aria-hidden="true" /></h2>
+      <div className="feed-scroll">
       {groups.map((g) => (
         <div key={g.key} className="over-group">
           <h3><span>Over {g.over + 1}</span><span className="muted">Innings {inn(g.innings)} · {g.runs} runs</span></h3>
@@ -36,6 +37,7 @@ export default function Feed({ balls }) {
           </ol>
         </div>
       ))}
+      </div>
     </section>
   );
 }

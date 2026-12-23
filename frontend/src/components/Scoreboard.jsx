@@ -47,11 +47,47 @@ export default function Scoreboard({ card, balls }) {
       {card.innings.length > 1 && (
         <p className="muted small prev">{card.innings.filter((i) => i.innings !== cur.innings).map((i) => `${i.battingTeam} ${i.runs}/${i.wickets} (${i.overs} ov)`).join(' · ')}</p>
       )}
+      {lastBall && (
+        <div className="lastball" aria-label="Last ball">
+          <Chip b={lastBall} />
+          <p><b>{lastBall.bowler} to {lastBall.batter}</b><span>{lastBall.commentary || '…'}</span></p>
+        </div>
+      )}
       <div className="over-strip">
         <span className="muted small">This over</span>
         <ol aria-label="Deliveries this over">{thisOver.map((b) => <li key={b.seq}><Chip b={b} /></li>)}</ol>
       </div>
+      <OverBars balls={balls} innings={cur.innings} />
     </section>
+  );
+}
+
+/** Runs per over for the current innings (last 6 overs), coloured by prediction bucket, wicket dots on top. */
+function OverBars({ balls, innings }) {
+  const map = new Map();
+  for (const b of balls) {
+    if (b.innings !== innings) continue;
+    const o = map.get(b.over) || { over: b.over, runs: 0, wk: 0 };
+    o.runs += b.totalRuns; o.wk += b.wicket ? 1 : 0;
+    map.set(b.over, o);
+  }
+  const overs = [...map.values()].sort((a, b) => a.over - b.over).slice(-6);
+  if (overs.length === 0) return null;
+  const max = Math.max(12, ...overs.map((o) => o.runs));
+  return (
+    <div className="bars" role="img" aria-label={`Runs per over: ${overs.map((o) => `over ${o.over + 1}, ${o.runs}`).join('; ')}`}>
+      <p className="muted small">Runs per over</p>
+      <div>
+        {overs.map((o) => (
+          <span key={o.over} className={`bar ${o.runs >= 11 ? 'hi' : o.runs >= 6 ? 'mid' : 'lo'}`}>
+            <em>{o.runs}</em>
+            <i style={{ height: `${Math.max(8, (o.runs / max) * 100)}%` }} />
+            <u>{'●'.repeat(o.wk)}</u>
+            <small>{o.over + 1}</small>
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }
 

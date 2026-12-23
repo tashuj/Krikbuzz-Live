@@ -9,6 +9,7 @@ import Ask from './components/Ask.jsx';
 import AuthDialog from './components/AuthDialog.jsx';
 import Toasts from './components/Toasts.jsx';
 import { initials, inn } from './util.js';
+import { currentSubscription, disablePush, enablePush, pushSupported } from './push.js';
 
 const MATCH_ID = 'demo';
 const TABS = [
@@ -33,38 +34,51 @@ function useMedia(q) {
 export default function App() {
   const [auth, setAuth] = useState(() => JSON.parse(localStorage.getItem('krik-auth') || 'null'));
   const [showAuth, setShowAuth] = useState(false);
-  const [notify, setNotify] = useState(false);
+  const [pushOn, setPushOn] = useState(false);
+  const [online, setOnline] = useState(navigator.onLine);
+  const [installEvt, setInstallEvt] = useState(null);
   const [toasts, setToasts] = useState([]);
   const [hideIntro, setHideIntro] = useState(() => localStorage.getItem('krik-intro') === '1');
   const wide = useMedia('(min-width: 960px)');
+  const xl = useMedia('(min-width: 1360px)');
   const [tab, setTab] = useState('feed');
   const toastId = useRef(0);
 
+  // Two classes of toast: personal messages ("Welcome", "Locked in") stay 5.5 s and are never evicted by match
+  // events; match events (wicket/four/six) are short and replace each other so they cannot bury anything.
   const toast = useCallback((kind, text) => {
     const id = ++toastId.current;
-    setToasts((t) => [...t.slice(-2), { id, kind, text }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3200);
+    const event = ['wicket', 'six', 'four'].includes(kind);
+    setToasts((t) => [...(event ? t.filter((x) => !x.event) : t.slice(-1)), { id, kind, text, event }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), event ? 2800 : 5500);
   }, []);
 
   const onBall = useCallback((b) => {
     if (b.wicket) {
       toast('wicket', `WICKET! ${b.batter} is out (${b.wicketKind}). ${b.score.runs}/${b.score.wickets}`);
-      if (notify && 'Notification' in window && Notification.permission === 'granted')
-        new Notification('WICKET!', { body: `${b.batter} is out (${b.wicketKind}). ${b.score.runs}/${b.score.wickets}` });
     } else if (b.runs === 6) toast('six', `SIX! ${b.batter} clears the rope`);
     else if (b.runs === 4) toast('four', `FOUR! ${b.batter} finds the boundary`);
-  }, [notify, toast]);
+  }, [toast]);
 
   const m = useMatch(MATCH_ID, onBall);
 
   const save = (a) => { setAuth(a); a ? localStorage.setItem('krik-auth', JSON.stringify(a)) : localStorage.removeItem('krik-auth'); };
-  const toggleNotify = async () => {
-    if (notify) return setNotify(false);
-    if (!('Notification' in window)) return toast('info', 'This browser does not support notifications.');
-    const p = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
-    setNotify(p === 'granted');
-    toast('info', p === 'granted' ? 'Wicket alerts on while this page is open.' : 'Notifications are blocked in your browser settings.');
+  useEffect(() => {
+    currentSubscription().then((s) => setPushOn(!!s && Notification.permission === 'granted')).catch(() => {});
+    const on = () => setOnline(true), off = () => setOnline(false);
+    const bip = (e) => { e.preventDefault(); setInstallEvt(e); };
+    window.addEventListener('online', on); window.addEventListener('offline', off); window.addEventListener('beforeinstallprompt', bip);
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); window.removeEventListener('beforeinstallprompt', bip); };
+  }, []);
+
+  const togglePush = async () => {
+    if (!pushSupported()) return toast('info', 'Push notifications need a supported browser. On iPhone, add this app to your Home Screen first.');
+    try {
+      if (pushOn) { await disablePush(); setPushOn(false); toast('info', 'Wicket alerts turned off.'); }
+      else { toast('info', 'Setting up wicket alerts…'); await enablePush(MATCH_ID); setPushOn(true); toast('info', 'Wicket alerts on. We will notify you even when this tab is closed.'); }
+    } catch (e) { toast('info', e.message || 'Could not change notification settings.'); }
   };
+  const install = async () => { installEvt.prompt(); await installEvt.userChoice; setInstallEvt(null); };
 
   const tabs = wide ? TABS.filter((t) => t.id !== 'feed') : TABS;
   const active = tabs.some((t) => t.id === tab) ? tab : tabs[0].id;
@@ -108,11 +122,12 @@ export default function App() {
       <header className="top">
         <h1 className="brand"><span className="logo" aria-hidden="true">🏏</span><span className="word">Krik<span>buzz</span></span> <em>Live</em></h1>
         <div className="top-right">
-          <span className={`pill ${m.status}`} role="status">
-            <i aria-hidden="true" /> {m.status === 'live' ? 'Live' : m.status === 'connecting' ? 'Connecting…' : 'Reconnecting…'}
+          <span className={`pill ${!online ? 'offline' : m.status}`} role="status">
+            <i aria-hidden="true" /> {!online ? 'Offline' : m.status === 'live' ? 'Live' : m.status === 'connecting' ? 'Connecting…' : 'Reconnecting…'}
           </span>
-          <button className="icon ghost" aria-pressed={notify} onClick={toggleNotify} aria-label="Wicket alerts" title="Notify me when a wicket falls (while this page is open)">
-            <span aria-hidden="true">{notify ? '🔔' : '🔕'}</span>
+          {installEvt && <button className="ghost small hide-sm" onClick={install}>Install app</button>}
+          <button className="icon ghost" aria-pressed={pushOn} onClick={togglePush} aria-label="Wicket push notifications" title="Get a notification when a wicket falls, even when this tab is closed">
+            <span aria-hidden="true">{pushOn ? '🔔' : '🔕'}</span>
           </button>
           {auth ? (
             <button className="ghost user" onClick={() => save(null)} title="Sign out">
@@ -125,6 +140,11 @@ export default function App() {
         </div>
       </header>
 
+      {(!online || m.staleSince) && (
+        <div className="banner" role="status">
+          📴 You're offline. Showing the last saved scorecard{m.staleSince ? ` from ${new Date(m.staleSince).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}. Live updates resume when you reconnect.
+        </div>
+      )}
       <main id="main" className="layout">
         {m.loading && (
           <div className="skeleton" role="status" aria-label="Loading match">
@@ -141,9 +161,9 @@ export default function App() {
           <>
             <div className="col-main">
               <Scoreboard card={m.card} balls={m.balls} />
-              {wide && extras}
+              {wide && <div className="scroll">{extras}{!xl && <Feed balls={m.balls} />}</div>}
             </div>
-            {wide && <div className="col-feed"><Feed balls={m.balls} /></div>}
+            {xl && <div className="col-feed"><Feed balls={m.balls} fill /></div>}
             <div className="col-side">
               <div className="tabs" role="tablist" aria-label="Match sections" onKeyDown={onKey}>
                 {tabs.map((t) => (

@@ -37,6 +37,7 @@ Copy to `.env` (git-ignored). Everything has a local default; the ones that matt
 | `JWT_SECRET` | HS256 signing key, **set 32+ random chars in prod** |
 | `ADMIN_EMAIL/PASSWORD`, `FAN_EMAIL/PASSWORD` | seeded accounts (below) |
 | `LLM_API_KEY`, `LLM_PROVIDER`, `LLM_MODEL` | one key for `gemini` / `groq` / `openrouter`. **Empty = deterministic local fallbacks** |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | optional Web Push identity; if empty, keys are generated once and stored in the DB |
 | `REDIS_URL` | set to enable Redis Pub/Sub fan-out (G1); empty = in-memory |
 | `SIMULATOR_ENABLED`, `SIM_INTERVAL_MS`, `SIM_OVERS` | demo match speed (default one ball / 2.5 s, 5-over innings) |
 | `CORS_ORIGINS` | `*` by default |
@@ -65,15 +66,36 @@ Public signup always creates a `fan`. Roles live in the signed JWT and are enfor
 | `POST /api/matches/:id/ask` | `{question}` -> `{answer}` |
 | `POST /api/matches/:id/simulate` | admin only. Body optional: `{"action":"ball"\|"start"\|"pause"}`, default bowls one ball now |
 | extras | `GET /api/matches/:id/chat`, `/summaries`, `/predictions/me` |
+| Web Push | `GET /api/push/key` (VAPID public key), `POST /api/push/subscribe {matchId, endpoint, keys}`, `POST /api/push/unsubscribe {endpoint}`. Endpoints are restricted to real browser push services (SSRF guard) |
 
 Conventions: `over` is 0-based (over `0` is the first over, ball label `0.3`), and the same number is used in ball
 frames and in predictions. A ball frame carries `seq, innings, over, ball, legal, batter, bowler, runs, extras, extraType, totalRuns, wicket, score{runs,wickets,overs,runRate}, commentary`.
 Ask is open to anonymous callers (rate limited 20/min per user or IP) because each call can cost an LLM request.
 
+## Deploy (Railway)
+
+1. Push the repo to GitHub. Railway reads `railway.json` and builds the root `Dockerfile` (React UI + Spring Boot in one image; the first build takes several minutes).
+2. In Railway: **New Project -> Deploy from GitHub repo**, then **+ New -> Database -> PostgreSQL**.
+3. On the app service, **Variables**:
+
+   | Variable | Value |
+   | --- | --- |
+   | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` (a `postgresql://` URL is converted to JDBC automatically) |
+   | `JWT_SECRET` | 32+ random characters, e.g. `openssl rand -base64 48` |
+   | `LLM_PROVIDER`, `LLM_API_KEY` | e.g. `gemini` and your key (optional; fallbacks work without) |
+   | `ADMIN_PASSWORD` | recommended: change from the default |
+
+   `PORT` is injected by Railway. Everything else has a default.
+4. **Settings -> Networking -> Generate Domain**. Open the URL in an incognito window.
+5. Check it: `curl https://<domain>/api/health`, then
+   `ADMIN_EMAIL=admin@krikbuzz.live ADMIN_PASSWORD=<yours> node scripts/ws-load-test.mjs https://<domain> 50 6`.
+
+Do not use a host that sleeps when idle: the demo match only advances while the server is awake.
+
 ## Tests
 
 ```bash
-cd backend && mvn test            # 28 tests: unit, Mockito service tests and Spring Boot contract tests (H2 in PostgreSQL mode, simulator off)
+cd backend && mvn test            # 31 tests: unit, Mockito service tests, Web Push and Spring Boot contract tests (H2 in PostgreSQL mode, simulator off)
 
 # 50 concurrent WebSocket clients, every ball within 1 s, plus reconnect replay (needs Node 22+, app running):
 node scripts/ws-load-test.mjs http://localhost:8080 50 6
@@ -84,7 +106,7 @@ Contract tests cover: auth + roles (401/403), `balls?since`, scorecard = sum of 
 and leaderboard, chat 422 + 429, Ask grounding and refusals, WebSocket replay ordering + live fan-out, innings summary with 3 highlights.
 Unit tests cover overs/run-rate arithmetic, bucket scoring, the sliding-window limiter, moderation, and the AI number guard (hallucinated LLM output is discarded).
 
-Last local run: `mvn test` 28/28 green; `ws-load-test.mjs` against the built jar on PostgreSQL: 50/50 clients received every ball, worst fan-out spread 3 ms, reconnect replay correct.
+Last local run: `mvn test` 31/31 green; `ws-load-test.mjs` against the built jar on PostgreSQL: 50/50 clients received every ball, worst fan-out spread 3 ms, reconnect replay correct.
 
 ## Feature status
 
@@ -100,9 +122,11 @@ Last local run: `mvn test` 28/28 green; `ws-load-test.mjs` against the built jar
 | M7 | Responsive, accessible React UI with loading/empty/error states | Done; browser-checked in headless Chrome (see note below) |
 | G1 | Redis Pub/Sub across instances | Done, verified: two instances + Redis, 50 clients on the instance with no simulator got every ball (worst spread 3 ms), reconnect replay correct |
 | G2 | Innings summary with 3 highlights | Done, tested |
-| Bonus | Wicket alerts (browser `Notification` while the page is open, not true Web Push), voice Ask (Web Speech API) | Written, untested. No PWA/offline mode |
+| Bonus: PWA | Installable app (manifest + icons), service worker, **offline scorecard** (last scorecard cached on the device, shown with an offline banner, live resumes on reconnect) | Done; verified in headless Chrome on a production build |
+| Bonus: Push | **Real Web Push for wickets** (VAPID, encrypted aes128gcm, works with the tab closed) | Done; verified end to end: browser subscribes, wicket on the server, FCM accepts, service worker shows the notification |
+| Bonus: Voice | Voice Ask (Web Speech API) | Written, untested |
 
-**Note on the frontend:** `npm install` and `npm run build` succeed (Vite, 40 modules). It was driven in headless Chrome (incognito, 390px mobile then 1280px desktop) against a fresh Postgres: live status, scoreboard updating, feed + commentary, UI signup, prediction, chat over WebSocket, abuse blocked (422), Ask answer and refusal all worked. Not covered: wicket alerts, voice Ask, screen-reader testing. `frontend/.npmrc` pins the public npm registry for this project only.
+**Note on the frontend:** `npm install` and `npm run build` succeed (Vite, 40 modules). It was driven in headless Chrome (incognito, 390px mobile then 1280px desktop) against a fresh Postgres: live status, scoreboard updating, feed + commentary, UI signup, prediction, chat over WebSocket, abuse blocked (422), Ask answer and refusal all worked. Also checked on the production build: service worker, manifest, icons, offline reload, chat cooldown countdown, toast placement. Not covered: voice Ask, screen-reader testing, iOS Safari (push there needs the app added to the Home Screen). `frontend/.npmrc` pins the public npm registry for this project only.
 
 ## AI Usage Log (template, fill in honestly)
 

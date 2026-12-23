@@ -21,4 +21,17 @@ public class AsyncConfig {
         ex.initialize();
         return ex;
     }
+
+    /** Separate pool for Web Push so a slow push service can never delay AI jobs or the feed. */
+    @Bean(name = "pushExecutor")
+    public Executor pushExecutor() {
+        ThreadPoolTaskExecutor ex = new ThreadPoolTaskExecutor();
+        ex.setCorePoolSize(2);
+        ex.setMaxPoolSize(4);
+        ex.setQueueCapacity(200);
+        ex.setThreadNamePrefix("push-");
+        ex.setRejectedExecutionHandler(new ThreadPoolExecutor.DiscardPolicy());
+        ex.initialize();
+        return ex;
+    }
 }

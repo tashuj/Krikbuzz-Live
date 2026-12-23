@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, wsUrl } from './api.js';
 
 const MAX_BALLS = 120;
+const SNAP = 'krik-snapshot';
+const readSnap = () => { try { return JSON.parse(localStorage.getItem(SNAP)); } catch { return null; } };
 
 /**
  * Live match state. Keeps `lastSeq`; on every (re)connect it asks the server for everything after it, so a
@@ -16,6 +18,7 @@ export function useMatch(matchId, onWicket) {
   const [status, setStatus] = useState('connecting'); // connecting | live | reconnecting
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [staleSince, setStaleSince] = useState(null); // set while showing a saved (offline) scorecard
   const lastSeq = useRef(0);
   const cardRef = useRef(null);
   const wicketCb = useRef(onWicket);
@@ -39,6 +42,15 @@ export function useMatch(matchId, onWicket) {
 
   const refreshBoard = useCallback(() => api(`/api/matches/${matchId}/leaderboard`).then(setBoard).catch(() => {}), [matchId]);
 
+  // keep the latest scorecard on the device so it can be shown offline
+  useEffect(() => {
+    if (!card || staleSince) return undefined;
+    const t = setTimeout(() => {
+      try { localStorage.setItem(SNAP, JSON.stringify({ card, balls: balls.slice(-40), savedAt: Date.now() })); } catch { /* storage full */ }
+    }, 800);
+    return () => clearTimeout(t);
+  }, [card, balls, staleSince]);
+
   // initial load
   useEffect(() => {
     let cancelled = false;
@@ -61,7 +73,12 @@ export function useMatch(matchId, onWicket) {
         lastSeq.current = c.lastSeq;
         setError(null);
       } catch (e) {
-        if (!cancelled) setError(e.message);
+        if (cancelled) return;
+        const snap = readSnap();
+        if (snap?.card) {              // offline: show the last scorecard we saved instead of an error page
+          setCard(snap.card); addBalls(snap.balls || []); lastSeq.current = snap.card.lastSeq || 0;
+          setStaleSince(snap.savedAt); setError(null);
+        } else setError(e.message);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -107,7 +124,17 @@ export function useMatch(matchId, onWicket) {
     const open = () => {
       setStatus(attempt === 0 ? 'connecting' : 'reconnecting');
       ws = new WebSocket(wsUrl(matchId, lastSeq.current));
-      ws.onopen = () => { attempt = 0; setStatus('live'); refreshCard().catch(() => {}); };
+      ws.onopen = () => {
+        attempt = 0; setStatus('live'); refreshCard().catch(() => {});
+        setStaleSince((was) => {
+          if (was) { // back online after showing a saved scorecard: refresh everything else too
+            api(`/api/matches/${matchId}/chat`).then(setChat).catch(() => {});
+            api(`/api/matches/${matchId}/summaries`).then(setSummaries).catch(() => {});
+            refreshBoard();
+          }
+          return null;
+        });
+      };
       ws.onmessage = (ev) => { try { onFrame(JSON.parse(ev.data)); } catch { /* ignore malformed frame */ } };
       ws.onclose = () => {
         if (closed) return;
@@ -129,7 +156,7 @@ export function useMatch(matchId, onWicket) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matchId, loading, error]);
 
-  return { card, balls, chat, board, summaries, status, error, loading, refreshBoard, setChat };
+  return { card, balls, chat, board, summaries, status, error, loading, staleSince, refreshBoard, setChat };
 }
 
 function patchCard(c, f) {

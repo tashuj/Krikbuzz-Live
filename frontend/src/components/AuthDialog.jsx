@@ -7,12 +7,16 @@ export default function AuthDialog({ onClose, onAuth }) {
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const first = useRef(null);
+  // onClose is a new function on every parent render (a ball arrives every few seconds). It must NOT be an
+  // effect dependency, otherwise the effect re-runs and steals focus back to the first field mid-typing.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => { first.current?.focus(); }, [mode]);
   useEffect(() => {
-    first.current?.focus();
-    const esc = (e) => e.key === 'Escape' && onClose();
+    const esc = (e) => e.key === 'Escape' && closeRef.current();
     document.addEventListener('keydown', esc);
     return () => document.removeEventListener('keydown', esc);
-  }, [onClose, mode]);
+  }, []);
 
   const submit = async (e) => {
     e.preventDefault();

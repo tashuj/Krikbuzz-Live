@@ -36,12 +36,13 @@ public class MatchEngine {
     private final Frames frames;
     private final LeaderboardService leaderboard;
     private final AiJobs aiJobs;
+    private final com.krikbuzz.push.PushJobs pushJobs;
 
     public MatchEngine(MatchRepository matches, BallRepository balls, PredictionRepository predictions,
                        TransactionTemplate tx, BallGenerator generator, MessageBus bus, Frames frames,
-                       LeaderboardService leaderboard, AiJobs aiJobs) {
+                       LeaderboardService leaderboard, AiJobs aiJobs, com.krikbuzz.push.PushJobs pushJobs) {
         this.matches = matches; this.balls = balls; this.predictions = predictions; this.tx = tx;
-        this.generator = generator; this.bus = bus; this.frames = frames; this.leaderboard = leaderboard; this.aiJobs = aiJobs;
+        this.generator = generator; this.bus = bus; this.frames = frames; this.leaderboard = leaderboard; this.aiJobs = aiJobs; this.pushJobs = pushJobs;
     }
 
     /** Bowl the next random delivery. */
@@ -54,6 +55,7 @@ public class MatchEngine {
         bus.publish(matchId, frames.json(frames.ball(r.ball())));
         if (r.overScored()) bus.publish(matchId, frames.json(leaderboard.frame(matchId)));
         aiJobs.commentary(matchId, r.ball().seq);                    // async: never blocks the live feed
+        if (r.ball().wicket) pushJobs.wicket(matchId, r.ball().seq);   // real Web Push, async
         if (r.inningsEnded()) aiJobs.summary(matchId, r.ball().innings);
         return r;
     }

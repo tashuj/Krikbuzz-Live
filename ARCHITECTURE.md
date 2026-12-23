@@ -89,6 +89,13 @@ Why nothing is lost or duplicated: a ball is published only *after* its transact
 
 Limits to be upfront about: the number guard catches invented figures, not wrong prose (e.g. attributing a real number to the wrong player); the keyword intent router can mis-route unusual phrasing, in which case it refuses or answers a neighbouring question; local moderation is a blocklist and will miss creative abuse when no LLM key is set.
 
+## PWA and Web Push
+
+- **Offline scorecard:** `public/sw.js` serves the app shell and every `GET /api/matches/**` response network-first and falls back to the last good copy. On top of that, `useMatch` keeps the latest scorecard and last 40 balls in `localStorage`, so even a cold start offline shows a scorecard with an "offline" banner. On reconnect the WebSocket replays from the saved `lastSeq` and everything refreshes.
+- **Wicket push:** the browser subscribes with the server's VAPID public key (`/api/push/key`, keys generated once and kept in the `settings` table so all instances agree). After a wicket ball is committed and broadcast, `PushJobs` (own thread pool) encrypts one RFC 8291 `aes128gcm` message per subscription (web-push library) and sends it with a VAPID JWT. 404/410 answers delete the dead subscription. The service worker skips the OS notification if an app window is visible, because the in-page toast already told the fan.
+- **Security:** the server POSTs to subscriber-supplied URLs, so `/api/push/subscribe` only accepts https endpoints on known push-service hosts (FCM, Mozilla, Apple, Windows). Without that, the endpoint would be an SSRF vector.
+- **Limits:** one subscription is per browser (not per user); iOS requires the app to be added to the Home Screen; delivery is best effort (the push service may delay or drop).
+
 ## Looping demo match
 
 `MatchSimulator` bowls one ball per `SIM_INTERVAL_MS` (2.5 s default; spec requires at most 3 s). Innings *n* odd = team A bats, even = team B chases the first-innings total + 1. After an innings ends there is a short break, then the next innings starts, and a new "round" begins after the chase. Seq and innings numbers keep increasing forever (so reconnect replay stays valid); the scorecard and Ask only look at the current round.

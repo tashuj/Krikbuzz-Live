@@ -28,7 +28,7 @@ public class SecurityConfig {
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a -> a
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                .requestMatchers("/api/health", "/api/auth/**").permitAll()
+                .requestMatchers("/api/health", "/api/auth/**", "/api/push/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/matches", "/api/matches/*/balls", "/api/matches/*/leaderboard",
                         "/api/matches/*/chat", "/api/matches/*/summaries", "/api/matches/*").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/matches/*/ask").permitAll()
