@@ -49,6 +49,19 @@ class AiGuardrailsTest {
         assertFalse(NumberGuard.grounded("Kohli has 52 runs", "Batter Virat Kohli: 45 off 30"));
     }
 
+    @Test void numberGuardCatchesNumbersSpelledAsWords() {
+        assertFalse(NumberGuard.grounded("The innings reaches fifty for one", "score 26/1 after 3.0 overs"));
+        assertTrue(NumberGuard.grounded("conceding two runs", "runs off the bat 2, score 26/1"));
+    }
+
+    @Test void commentaryMustMatchWicketFlag() {
+        BallEntity dot = ball(0);
+        assertFalse(AiService.consistent("Axar Patel gets Head stumped, scoreless.", dot));
+        assertTrue(AiService.consistent("Starc bowls a dot ball to Rohit.", dot));
+        dot.wicket = true;
+        assertFalse(AiService.consistent("Starc bowls a dot ball to Rohit.", dot));
+    }
+
     @Test void fallbackCommentaryUsesOnlyBallData() {
         String line = AiService.fallbackCommentary(ball(4));
         assertTrue(line.contains("Virat Kohli"));

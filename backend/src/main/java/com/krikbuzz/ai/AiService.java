@@ -25,16 +25,27 @@ public class AiService {
         if (llm.available()) {
             Optional<String> out = llm.complete(
                 "You are a cricket commentator. Write ONE short line (max 22 words) about the delivery described. "
-                + "Use ONLY the facts given. Do not mention any number that is not in the data. No hashtags, no quotes.",
+                + "Use ONLY the facts given. Do not mention any number that is not in the data, in digits or words. "
+                + "Only say a batter is out if the data says WICKET. Do not invent shots, fielders or the dismissal type. "
+                + "No hashtags, no quotes.",
                 data, timeoutMs);
             if (out.isPresent()) {
                 String line = out.get().replaceAll("\\s+", " ").trim();
                 if (line.length() > 200) line = line.substring(0, 200);
                 // a truncated reply (e.g. just a name) is worse than the template
-                if (line.split(" ").length >= 5 && NumberGuard.grounded(line, data)) return line;
+                if (line.split(" ").length >= 5 && NumberGuard.grounded(line, data) && consistent(line, b)) return line;
             }
         }
         return fallbackCommentary(b);
+    }
+
+    private static final java.util.regex.Pattern DISMISSAL = java.util.regex.Pattern.compile(
+            "\\b(out|wicket|stumped|caught|lbw|dismissed|run-out)\\b", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /** A line must not announce a dismissal on a ball that had none (or hide one that did). */
+    public static boolean consistent(String line, BallEntity b) {
+        boolean says = DISMISSAL.matcher(line).find();
+        return b.wicket ? says : !says;
     }
 
     static String ballData(BallEntity b) {

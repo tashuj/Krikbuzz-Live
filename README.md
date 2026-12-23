@@ -132,34 +132,47 @@ Last local run: `mvn test` 31/31 green; `ws-load-test.mjs` against the built jar
 
 ## AI Usage Log
 
-**Tool / model:** Claude Code (Anthropic), model **Claude Sonnet 5.5**, used throughout the build.
+**Tool / model:** Claude Code (Anthropic), model **Claude Sonnet 5.5**, used from the first scaffold to the live deploy.
 
-**How I used it:** I did not accept the first output. I worked in small, specific prompts, ran everything, read the
-results, and kept asking for corrections and more accurate behaviour. Most of my effort went into prompting precisely
-(exact API contract, exact failure cases) and reviewing what came back.
+**How I worked with it.** I did not accept first drafts. I gave small, specific prompts (the exact API contract, the
+exact failure case, the exact number I expected), ran the result, read it, and sent corrections. Most of my effort
+went into prompt precision and into checking that what came back actually worked: against a real database, a real
+browser, two server instances and the live URL.
 
-| Area | What I asked for | What I kept / changed and why |
+### What I asked for, what I kept, what I pushed back on
+
+| Area | What I asked for | What I kept / changed, and why |
 | --- | --- | --- |
-| Backend | Spring Boot + JWT + Flyway, ball engine, WebSocket hub with replay | Required per-ball transactions, post-commit publishing and DB-backed replay so a reconnect never misses a ball |
-| Realtime | Redis Pub/Sub fan-out (G1) | Verified with two instances and the 50-client script, not just trusting the code |
-| AI guardrails | Grounded commentary, Ask with no invented numbers, moderation | Added a number guard, deterministic fallbacks and a circuit breaker; later made timeouts trip for 5 s instead of 30 s and rejected truncated replies |
-| Frontend | Mobile-first React UI, one-page layout, toasts, chat cooldown | Rejected several layouts (toasts covering tabs, wasted side space, focus jumping in the sign-in form) and had them fixed |
-| Bonus | PWA with offline scorecard, real Web Push for wickets | Found that push needs AES128GCM encryption for Chrome (FCM) and fixed it, then tested end to end |
-| Deploy | Dockerfile, Railway config | Debugged the database URL and the LLM variable names and model with the logs |
-| Tests | JUnit, Mockito, contract tests, Node load test | Required tests for locking, rate limit, moderation order and replay |
+| Data and ball engine | Sequenced balls, scoreboard correct to the ball, replay | One transaction per ball with a row lock and the next `seq`; state rebuilt from the ball log, so no in-memory state to drift. Unique index on `(match_id, seq)` |
+| Realtime hub | Fan-out under 1 s, reconnect replay with `since=<seq>` | Socket registered first, live frames buffered, DB replay in pages, then drain with dedupe and gap-fill. Events published only after commit |
+| Scale-out (G1) | Redis Pub/Sub across 2 instances | Not trusted by reading the code: ran two instances plus Redis and the 50-client script against them |
+| Predictions | Lock when the over starts, one per fan per over, 10/3/0 scoring | Shared lock against ball appends and a unique index, so a race cannot double-submit or sneak in after the over starts |
+| Chat | 5 messages / 10 s, AI moderation, 422 | Order fixed as rate limit, validation, moderation, store. Moderation fails open when the LLM is down but a local blocklist (with leet-speak normalising) always runs. I asked for a live cooldown countdown instead of a generic "slow down" |
+| AI commentary | One grounded line per ball, never blocking the feed | Runs on its own executor. Output must pass a number guard (digits and numbers spelled as words), a dismissal check (no "stumped" on a dot ball) and a minimum-length check, otherwise a deterministic template is used |
+| Ask the match | Answers from stored data only, refuse what data cannot answer | Intent handlers over aggregates answer first; the LLM is only a fallback and is guarded. Explicit refusal for out-of-scope questions |
+| Frontend | Mobile-first, accessible, one-page layout | Rejected layouts that scrolled the page, toasts covering the tabs, wasted side space on wide screens, and a sign-in field that stole focus on every live ball |
+| Bonus | PWA with offline scorecard, real Web Push for wickets | Web Push failed on Chrome until I switched to AES128GCM; fixed and verified end to end (a real wicket produced a real notification). Offline reload shows the saved scorecard |
+| Deploy | Dockerfile, Railway | Debugged the hosted database URL, and an LLM key saved under the wrong name plus a retired Gemini model, using the logs |
+| Tests | JUnit, Mockito, contract tests, load test | 33 backend tests, plus `scripts/ws-load-test.mjs`: 50 clients, 3 ms spread locally and 43 ms worst case on the live URL |
 
-**Where I stayed sceptical:** model names and defaults (a retired Gemini model silently fell back to templates), and
-LLM wording, which can colour a ball with details the data does not contain. The number guard blocks invented
-numbers; it does not catch every wording problem.
+### Problems found while verifying AI output
 
-## 5-day commit plan
+- A retired default Gemini model made the app silently use templates; found by checking live commentary, not by reading code.
+- Gemini once returned a single word as a "commentary line" and once said a batter was stumped on a dot ball. Both led to new guards and tests.
+- One timeout used to switch the app to templates for 30 s; transient errors now back off for 5 s, real errors (bad key, retired model) for 30 s.
 
-Make real commits as each slice works (small, with tests alongside), not one dump at the end.
+### Where I stay sceptical
 
-| Day | Commits |
+LLM wording can still colour a ball in ways the data does not support. The guards block invented numbers and
+contradicting dismissals, not every wording problem. Voice Ask, screen-reader behaviour and iOS push were not tested
+on real devices.
+
+## Commit history
+
+Built over 21 to 24 December 2026; commits are real and unedited:
+
+| Date | Commit |
 | --- | --- |
-| 1 | `chore: scaffold Spring Boot, Flyway schema, .gitignore, .env.example` · `feat(auth): signup/login, BCrypt, JWT filter, roles, seeding` · `test: auth + role contract tests` |
-| 2 | `feat(engine): ball model, innings state, scoreboard maths` · `feat(sim): ball generator + demo match scheduler` · `feat(api): matches, balls?since, scorecard` · `test: scoreboard unit + balls contract tests` |
-| 3 | `feat(ws): native WebSocket hub with replay-then-live and gap fill` · `feat(predictions): locking, scoring, leaderboard` · `test: WS replay + prediction contract tests` · `test: scripts/ws-load-test.mjs` |
-| 4 | `feat(ai): LLM client with fallback + circuit breaker` · `feat(ai): async commentary, moderation, Ask with number guard, innings summary` · `feat(chat): rate limit + 422/429` · `test: AI guardrail unit tests` |
-| 5 | `feat(web): React UI (scoreboard, feed, predict, chat, ask)` · `feat(web): a11y, reconnect, states` · `feat(redis): Pub/Sub bus (G1)` · `chore: Dockerfile, compose` · `docs: README, ARCHITECTURE` |
+| 21 Dec | Initial commit, first backend and UI drafts (`changes`, `changes2`) |
+| 23 Dec | PWA, real Web Push for wickets, one-page UI, chat cooldown, Railway config; `.env.example` cleanup |
+| 24 Dec | Working Gemini default and resilient LLM breaker, stricter commentary guards, AI usage log |
