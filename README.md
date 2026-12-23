@@ -3,6 +3,8 @@
 A real-time cricket match centre: live scoreboard, ball-by-ball feed with AI commentary, over predictions with a
 live leaderboard, moderated fan chat, and "Ask the match". An always-live simulated match (`demo`) loops forever.
 
+**Live demo:** https://krikbuzz-live-production-ad93a8eb.up.railway.app (seeded logins: `admin@krikbuzz.live` / `Admin@123`, `fan@krikbuzz.live` / `Fan@12345`)
+
 **Stack:** Java 21 · Spring Boot 3.5 (Spring Security + stateless JWT, Spring Data JPA, Flyway) · native WebSocket
 (`TextWebSocketHandler`, no STOMP/SockJS) · PostgreSQL · optional Redis Pub/Sub · React + Vite · JUnit 5.
 

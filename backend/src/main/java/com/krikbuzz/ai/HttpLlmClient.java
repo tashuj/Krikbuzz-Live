@@ -23,7 +23,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class HttpLlmClient implements LlmClient {
     private static final Logger log = LoggerFactory.getLogger(HttpLlmClient.class);
-    private static final long BREAKER_MS = 30_000;
+    private static final long BREAKER_MS = 30_000;       // real errors: bad key, retired model, quota
+    private static final long TRANSIENT_MS = 5_000;      // timeouts / network blips
 
     private final AppProps.Llm cfg;
     private final ObjectMapper mapper;
@@ -45,7 +46,7 @@ public class HttpLlmClient implements LlmClient {
             HttpRequest req = switch (provider) {
                 case "groq" -> openAi("https://api.groq.com/openai/v1/chat/completions", model("llama-3.1-8b-instant"), system, user, timeoutMs);
                 case "openrouter" -> openAi("https://openrouter.ai/api/v1/chat/completions", model("meta-llama/llama-3.1-8b-instruct"), system, user, timeoutMs);
-                default -> gemini(model("gemini-2.0-flash"), system, user, timeoutMs);
+                default -> gemini(model("gemini-3.5-flash-lite"), system, user, timeoutMs);
             };
             HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
             if (res.statusCode() == 429 || res.statusCode() >= 500) { trip("status " + res.statusCode()); return Optional.empty(); }
@@ -54,17 +55,20 @@ public class HttpLlmClient implements LlmClient {
             JsonNode text = List.of("groq", "openrouter").contains(provider)
                     ? root.at("/choices/0/message/content")
                     : root.at("/candidates/0/content/parts/0/text");
-            return text.isMissingNode() || text.asText().isBlank() ? Optional.empty() : Optional.of(text.asText().trim());
+            if (text.isMissingNode() || text.asText().isBlank()) { log.warn("LLM returned an empty answer, using fallback for this call"); return Optional.empty(); }
+            return Optional.of(text.asText().trim());
         } catch (Exception e) {
             if (e instanceof InterruptedException) Thread.currentThread().interrupt();
-            trip(e.toString());
+            trip(e.toString(), TRANSIENT_MS);
             return Optional.empty();
         }
     }
 
-    private void trip(String why) {
-        blockedUntil = System.currentTimeMillis() + BREAKER_MS;
-        log.warn("LLM unavailable ({}), using deterministic fallbacks for {}s", why, BREAKER_MS / 1000);
+    private void trip(String why) { trip(why, BREAKER_MS); }
+
+    private void trip(String why, long ms) {
+        blockedUntil = System.currentTimeMillis() + ms;
+        log.warn("LLM unavailable ({}), using deterministic fallbacks for {}s", why, ms / 1000);
     }
 
     private String model(String def) { return cfg.model() == null || cfg.model().isBlank() ? def : cfg.model(); }
